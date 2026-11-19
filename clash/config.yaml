@@ -42,6 +42,7 @@ proxy-providers:
     url: 'url'
     override:
       additional-prefix: 'name '  
+      dialer-proxy: '🌍 代理模式'                                        # 用来做链式代理
 
 
 
