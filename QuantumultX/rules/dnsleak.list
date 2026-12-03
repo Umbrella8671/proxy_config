@@ -2,22 +2,22 @@
 #
 #
 
-host-suffix, ippure.com, proxy
-host-suffix, ipleak.net, proxy
-host-suffix, ip.net.coffee, proxy
-host-suffix, dnsleak.com, proxy
-host-suffix, dnsleaktest.com, proxy
-host-suffix, surfshark.com, proxy
-host-suffix, surfsharkdns.com, proxy
-host-suffix, browserleaks.com, proxy
-host-suffix, browserleaks.org, proxy
-host-suffix, browserleaks.net, proxy
-host-suffix, perfect-privacy.com, proxy
-host-suffix, fastly-analytics.com, proxy
-host-suffix, nordvpn.com, proxy
-host-suffix, expressvpn.com, proxy
-host-suffix, vpnunlimited.com, proxy
-host-suffix, astrill.com, proxy
-host-suffix, whoer.net, proxy
-host-suffix, whrq.net, proxy
+DOMAIN-SUFFIX, ippure.com, proxy
+DOMAIN-SUFFIX, ipleak.net, proxy
+DOMAIN-SUFFIX, ip.net.coffee, proxy
+DOMAIN-SUFFIX, dnsleak.com, proxy
+DOMAIN-SUFFIX, dnsleaktest.com, proxy
+DOMAIN-SUFFIX, surfshark.com, proxy
+DOMAIN-SUFFIX, surfsharkdns.com, proxy
+DOMAIN-SUFFIX, browserleaks.com, proxy
+DOMAIN-SUFFIX, browserleaks.org, proxy
+DOMAIN-SUFFIX, browserleaks.net, proxy
+DOMAIN-SUFFIX, perfect-privacy.com, proxy
+DOMAIN-SUFFIX, fastly-analytics.com, proxy
+DOMAIN-SUFFIX, nordvpn.com, proxy
+DOMAIN-SUFFIX, expressvpn.com, proxy
+DOMAIN-SUFFIX, vpnunlimited.com, proxy
+DOMAIN-SUFFIX, astrill.com, proxy
+DOMAIN-SUFFIX, whoer.net, proxy
+DOMAIN-SUFFIX, whrq.net, proxy
 
