@@ -1,5 +1,5 @@
 /**
- * Quantumult X 网络信息 + IPPure 完整详情 + 多源风控 合并脚本
+ * Quantumult X 网络信息 & 节点纯净度综合版
  * 用法（添加到 [general] 下）：
  * event-interaction network-info-pure.js, tag=网络信息 𝕏, img-url=checkmark.shield.fill.system, enabled=true
  */
@@ -64,12 +64,10 @@ let result = {}, proxy_policy = '', title = '', content = ''
     return { POLICY, ENTRANCE_IP, info }
   })()
 
-  // 并发启动：直连、落地、IPPure（提前并发，避免等待和超时）
   const directInfoP = getDirectRequestInfo()
   const proxyInfoP = getProxyInfo()
   const ippureP = getIPPure()
 
-  // 若主落地接口均失败，用 IPPure 兜底落地信息
   const effectiveProxyP = proxyInfoP.then(async p => {
     if (p?.PROXY_IP) return p
     const pure = await ippureP
@@ -167,47 +165,84 @@ let result = {}, proxy_policy = '', title = '', content = ''
       result = { title, content, ...arg }
     }
     if (isInteraction()) {
-      const html = `<div style="font-family: -apple-system; font-size: large">${escapeHtml(`\n${content}`)
-        .replace(/^(本地 IP|入口 IP\d?|落地 IP):\s*(.*)$/gim, '<span style="color: #0a84ff; font-weight: bold">▌$1:</span> <span style="font-weight: bold">$2</span>')
-        .replace(/^▌(IPPure 详情|IP 属性|风险评分)$/gim, '<span style="color: #0a84ff; font-weight: bold">▌$1</span>')
-        .replace(/^类型:\s*([^\n]*)$/gim, (m, val) => {
-          const color = val.startsWith('住宅网络') ? '#00a67d' : val.startsWith('数据中心') ? '#ff3b30' : ''
-          return `<span style="color: #64d2ff; font-weight: bold">类型:</span> ${color ? `<span style="color: ${color}; font-weight: 600">${val}</span>` : val}`
-        })
-        .replace(/^风险等级:\s*([^\n]*)$/gim, (m, val) => {
-          const color = val.startsWith('低风险')
-            ? '#00a67d'
-            : val.startsWith('中风险')
-            ? '#ff9500'
-            : val.startsWith('高风险')
-            ? '#ff6b00'
-            : val.startsWith('极高风险')
-            ? '#ff3b30'
-            : '#8e8e93'
-          return `<span style="color: #64d2ff; font-weight: bold">风险等级:</span> <span style="color: ${color}; font-weight: 600">${val}</span>`
-        })
-        .replace(/^状态:\s*([^\n]*)$/gim, '<span style="color: #64d2ff; font-weight: bold">状态:</span> <span style="color: #ff9500">$1</span>')
-        .replace(/^(位置|运营商|组织|ISP|ASN|欺诈值|出口 IP|SSID|LAN|策略|节点|代理策略|执行时间)(\d?):/gim, '<span style="color: #64d2ff; font-weight: bold">$1$2:</span>')
-        .replace(/^(IPinfo|IP2Location|ip-api) ([^\n]*)$/gim, (m, name, val) => {
-          const color = /^(家宽|住宅|政府|教育|手机|银行|军队|图书馆|组织)/.test(val)
-            ? '#00a67d'
-            : /^(CDN|代理|机房|搜索引擎|保留)/i.test(val)
-            ? '#ff3b30'
-            : /^商业/.test(val)
-            ? '#ff9500'
-            : ''
-          return `<span style="color: #64d2ff; font-weight: bold">${name}</span> ${color ? `<span style="color: ${color}; font-weight: 600">${val}</span>` : val}`
-        })
-        .replace(/^● (IPPure|IP2Location|Scamalytics) ([^\n]*?)(低风险|中风险|高风险|极高风险)$/gim, (m, name, mid, label) => {
-          const color = label === '低风险' ? '#00a67d' : label === '中风险' ? '#ff9500' : label === '高风险' ? '#ff3b30' : '#8e0000'
-          return `<span style="color: ${color}">●</span> <span style="color: #64d2ff; font-weight: bold">${name}</span> <span style="color: ${color}; font-weight: 600">${mid}${label}</span>`
-        })
-        .replace(/\n/g, '<br/>')}</div>`
-      done({ title: proxy_policy ? proxy_policy.replace(/^节点:\s*/, '') : '网络信息 📶', htmlMessage: html })
+      done({
+        title: proxy_policy ? proxy_policy.replace(/^节点:\s*/, '') : '网络信息 📶',
+        htmlMessage: renderHtml(content),
+      })
     } else {
       done(result)
     }
   })
+
+function getTypeColor(text) {
+  if (/^(家宽|住宅|政府|教育|手机|银行|军队|图书馆|组织)/.test(text)) return '#00a67d'
+  if (/^(数据中心|CDN|代理|机房|搜索引擎|保留)/i.test(text)) return '#ff3b30'
+  if (/^商业/.test(text)) return '#ff9500'
+  return ''
+}
+
+function getRiskColor(text) {
+  if (text.includes('极高风险')) return '#d63031'
+  if (text.includes('高风险')) return '#ff3b30'
+  if (text.includes('中风险')) return '#ff9500'
+  if (text.includes('低风险')) return '#00a67d'
+  return ''
+}
+
+function renderHtml(raw) {
+  const lines = `\n${raw}`.split('\n').map(line => {
+    const escaped = escapeHtml(line)
+    let m
+
+    // 区块头：本地 IP / 入口 IP / 落地 IP（仅竖条蓝色，文字默认黑色加粗）
+    if ((m = escaped.match(/^(本地 IP|入口 IP\d?|落地 IP):\s*(.*)$/))) {
+      return `<span style="color: #0a84ff; font-weight: bold">▌</span><span style="font-weight: bold">${m[1]}:</span> <span style="font-weight: bold">${m[2]}</span>`
+    }
+
+    // 区块头：纯净度综合
+    if ((m = escaped.match(/^▌(.+)$/))) {
+      return `<span style="color: #0a84ff; font-weight: bold">▌</span><span style="font-weight: bold">${m[1]}</span>`
+    }
+
+    // 类型行（左侧黑色加粗，右侧按住宅/机房着色）
+    if ((m = escaped.match(/^类型:\s*(.*)$/))) {
+      const color = getTypeColor(m[1])
+      return `<span style="font-weight: bold">类型:</span> ${color ? `<span style="color: ${color}; font-weight: 600">${m[1]}</span>` : m[1]}`
+    }
+
+    // 多源属性行（来源名默认黑色，结果按属性着色）
+    if ((m = escaped.match(/^属性:\s*(.*)$/))) {
+      const parts = m[1].split(' / ').map(item => {
+        const sub = item.match(/^(\S+)\s+(.+)$/)
+        if (!sub) return item
+        const color = getTypeColor(sub[2])
+        return `${sub[1]} ${color ? `<span style="color: ${color}; font-weight: 600">${sub[2]}</span>` : sub[2]}`
+      })
+      return `<span style="font-weight: bold">属性:</span> ${parts.join(' / ')}`
+    }
+
+    // 综合风险行（左侧黑色加粗，右侧按风险等级着色）
+    if ((m = escaped.match(/^综合:\s*(.*)$/))) {
+      const color = getRiskColor(m[1])
+      return `<span style="font-weight: bold">综合:</span> ${color ? `<span style="color: ${color}; font-weight: 600">${m[1]}</span>` : m[1]}`
+    }
+
+    // 各源评分明细行（圆点与右侧着色，来源名默认黑色加粗）
+    if ((m = escaped.match(/^●\s+(IPPure|IP2Location|Scamalytics):\s*(.*)$/))) {
+      const color = getRiskColor(m[2])
+      return `<span style="color: ${color || '#8e8e93'}">●</span> <span style="font-weight: bold">${m[1]}:</span> <span style="color: ${color || 'inherit'}; font-weight: 600">${m[2]}</span>`
+    }
+
+    // 通用键值行（左侧默认黑色加粗，无高亮色）
+    if ((m = escaped.match(/^(位置|运营商|组织|IPPure 出口|SSID|LAN|策略|节点|代理策略|执行时间|状态)(\d?):\s*(.*)$/))) {
+      return `<span style="font-weight: bold">${m[1]}${m[2]}:</span> ${m[3]}`
+    }
+
+    return escaped
+  })
+
+  return `<div style="font-family: -apple-system; font-size: large; line-height: 1.45">${lines.join('<br/>')}</div>`
+}
 
 const delay = ms => new Promise(r => setTimeout(r, ms))
 
@@ -225,135 +260,144 @@ async function getIPPure() {
   return null
 }
 
-function getIPPureRiskLabel(score) {
-  if (score === null || score === undefined || !Number.isFinite(Number(score))) return ''
-  const n = Number(score)
-  if (n <= 25) return '低风险 ✅'
-  if (n <= 50) return '中风险 🟡'
-  if (n <= 75) return '高风险 ⚠️'
+function getCompositeRiskLabel(score) {
+  if (score <= 25) return '低风险 ✅'
+  if (score <= 50) return '中风险 🟡'
+  if (score <= 75) return '高风险 ⚠️'
   return '极高风险 ‼️'
-}
-
-function formatIPPureSection(ippure, landingIp) {
-  if (!ippure) return `\n\n▌IPPure 详情\n状态: 查询超时或失败`
-  const lines = []
-  if (ippure.ip && landingIp && ippure.ip !== landingIp) {
-    lines.push(`出口 IP: ${maskIP(ippure.ip)}`)
-  }
-  lines.push(`ISP: ${ippure.asOrganization || 'N/A'}`)
-  lines.push(`ASN: ${ippure.asn ? `AS${ippure.asn}` : 'N/A'}`)
-
-  const flag = getflag(ippure.countryCode)
-  const locParts = [ippure.countryCode, ippure.region, ippure.city].filter(Boolean)
-  const locStr = [flag, locParts.join(' - ')].filter(Boolean).join(' ')
-  lines.push(`位置: ${locStr || 'N/A'}`)
-
-  const baseType = ippure.isResidential ? '住宅网络 🏠' : '数据中心 🏢'
-  const broadcastTag = typeof ippure.isBroadcast === 'boolean'
-    ? (ippure.isBroadcast ? ' · 广播 IP' : ' · 原生 IP')
-    : ''
-  lines.push(`类型: ${baseType}${broadcastTag}`)
-
-  const score = Number.isFinite(Number(ippure.fraudScore)) ? Number(ippure.fraudScore) : null
-  lines.push(`欺诈值: ${score !== null ? `${score} 分` : 'N/A'}`)
-  lines.push(`风险等级: ${score !== null ? getIPPureRiskLabel(score) : '未知'}`)
-
-  return `\n\n▌IPPure 详情\n${lines.join('\n')}`
 }
 
 async function getQuality(ip, ippureP) {
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : null }
-  const risk = (name, score, table) => {
+  const riskLine = (name, score, table) => {
     if (score === null || score === undefined) return ''
     const hit = table.find(([min]) => score >= min)
-    return hit ? `● ${name} ${score} · ${hit[1]}` : ''
+    return hit ? `● ${name}: ${score} · ${hit[1]}` : ''
   }
 
-  // 纯 IPv6 或未拿到 IPv4 时仍展示 IPPure 详情
+  let ipinfo = null, ip2 = null, scam = null, ipApiCom = null
+  let ippure = null
+
   if (!ip || !isIPv4(ip)) {
-    const ippure = await ippureP.catch(() => null)
-    return ippure ? formatIPPureSection(ippure, ip) : ''
-  }
-
-  const p = encodeURIComponent(ip)
-  const direct = { opts: { policy: 'DIRECT' }, timeout: 2 }
-  const retry = async (fn, n = 2) => {
-    for (let i = 0; i < n; i++) {
-      const r = await fn().catch(() => null)
-      if (r) return r
+    ippure = await ippureP.catch(() => null)
+  } else {
+    const p = encodeURIComponent(ip)
+    const direct = { opts: { policy: 'DIRECT' }, timeout: 2 }
+    const retry = async (fn, n = 2) => {
+      for (let i = 0; i < n; i++) {
+        const r = await fn().catch(() => null)
+        if (r) return r
+      }
+      return null
     }
-    return null
-  }
-  const backend = db => retry(async () => {
-    const r = await http({ url: `https://ipinfo.check.place/${p}?db=${db}`, headers: UA_MAC, timeout: 2 })
-    const b = parseBody(r)
-    return b && Object.keys(b).length ? b : null
-  })
-  const ip2FallbackP = http({ ...direct, url: `https://www.ip2location.io/${p}`, headers: UA_MAC }).then(r => {
-    const html = r.body || ''
-    const usage = html.match(/Usage\s*Type<\/label>\s*<p[^>]*>\s*\(([A-Z]+(?:\/[A-Z]+)*)\)/i)
-    const fraud = html.match(/Fraud\s*Score<\/label>\s*<p[^>]*>\s*(\d+(?:\.\d+)?)/i)
-    return (usage || fraud) ? { usage_type: usage?.[1]?.toUpperCase(), fraud_score: fraud ? Number(fraud[1]) : undefined } : null
-  }).catch(() => null)
-  const scamFallbackP = http({ ...getNodeOpt(), url: `https://scamalytics.com/ip/${p}`, headers: UA_MAC, timeout: 2 }).then(r => {
-    const m = (r.body || '').match(/Fraud\s*Score\b[\s\S]*?(\d{1,3})/i)
-    return m ? { scamalytics: { scamalytics_score: Number(m[1]) } } : null
-  }).catch(() => null)
+    const backend = db => retry(async () => {
+      const r = await http({ url: `https://ipinfo.check.place/${p}?db=${db}`, headers: UA_MAC, timeout: 2 })
+      const b = parseBody(r)
+      return b && Object.keys(b).length ? b : null
+    })
+    const ip2FallbackP = http({ ...direct, url: `https://www.ip2location.io/${p}`, headers: UA_MAC }).then(r => {
+      const html = r.body || ''
+      const usage = html.match(/Usage\s*Type<\/label>\s*<p[^>]*>\s*\(([A-Z]+(?:\/[A-Z]+)*)\)/i)
+      const fraud = html.match(/Fraud\s*Score<\/label>\s*<p[^>]*>\s*(\d+(?:\.\d+)?)/i)
+      return (usage || fraud) ? { usage_type: usage?.[1]?.toUpperCase(), fraud_score: fraud ? Number(fraud[1]) : undefined } : null
+    }).catch(() => null)
+    const scamFallbackP = http({ ...getNodeOpt(), url: `https://scamalytics.com/ip/${p}`, headers: UA_MAC, timeout: 2 }).then(r => {
+      const m = (r.body || '').match(/Fraud\s*Score\b[\s\S]*?(\d{1,3})/i)
+      return m ? { scamalytics: { scamalytics_score: Number(m[1]) } } : null
+    }).catch(() => null)
 
-  const [ipinfo, ip2raw, ippure, scamRaw, ipApiCom] = await Promise.all([
-    retry(() => http({ ...getNodeOpt(), url: `https://ipinfo.io/widget/demo/${p}`, headers: UA_MAC, timeout: 2 }).then(r => parseBody(r)?.data || null)),
-    backend('ip2location'),
-    ippureP.catch(() => null),
-    backend('scamalytics'),
-    http({ ...direct, url: `http://ip-api.com/json/${p}?fields=status,proxy,hosting,mobile`, headers: UA_MAC }).then(parseBody).catch(() => null),
-  ])
+    const [ipinfoRes, ip2raw, ippureRes, scamRaw, ipApiRes] = await Promise.all([
+      retry(() => http({ ...getNodeOpt(), url: `https://ipinfo.io/widget/demo/${p}`, headers: UA_MAC, timeout: 2 }).then(r => parseBody(r)?.data || null)),
+      backend('ip2location'),
+      ippureP.catch(() => null),
+      backend('scamalytics'),
+      http({ ...direct, url: `http://ip-api.com/json/${p}?fields=status,proxy,hosting,mobile`, headers: UA_MAC }).then(parseBody).catch(() => null),
+    ])
 
-  let ip2 = ip2raw
-  if (!ip2?.usage_type && ip2?.fraud_score === undefined) {
-    ip2 = await Promise.race([ip2FallbackP, delay(1500).then(() => null)])
-  }
-  let scam = scamRaw
-  if (scam?.scamalytics?.scamalytics_score === undefined && scam?.scamalytics_score === undefined) {
-    scam = await Promise.race([scamFallbackP, delay(1500).then(() => null)])
+    ipinfo = ipinfoRes
+    ippure = ippureRes
+    ipApiCom = ipApiRes
+
+    ip2 = ip2raw
+    if (!ip2?.usage_type && ip2?.fraud_score === undefined) {
+      ip2 = await Promise.race([ip2FallbackP, delay(1500).then(() => null)])
+    }
+    scam = scamRaw
+    if (scam?.scamalytics?.scamalytics_score === undefined && scam?.scamalytics_score === undefined) {
+      scam = await Promise.race([scamFallbackP, delay(1500).then(() => null)])
+    }
   }
 
+  const lines = []
+
+  // 仅当 IPPure 检测到的出口 IP 与落地 IP 不同时额外提示
+  if (ippure?.ip && ip && ippure.ip !== ip) {
+    lines.push(`IPPure 出口: ${maskIP(ippure.ip)}`)
+  }
+
+  // 1. 节点类型（优先 IPPure 的住宅/数据中心 + 原生/广播）
+  if (ippure) {
+    const baseType = ippure.isResidential ? '住宅网络 🏠' : '数据中心 🏢'
+    const broadcastTag = typeof ippure.isBroadcast === 'boolean'
+      ? (ippure.isBroadcast ? ' · 广播 IP' : ' · 原生 IP')
+      : ''
+    lines.push(`类型: ${baseType}${broadcastTag}`)
+  }
+
+  // 2. 多源属性（精简合并为一行）
   const typeMap = {
     ISP: '家宽', RES: '住宅', RESIDENTIAL: '住宅', COM: '商业', BUSINESS: '商业', COMMERCIAL: '商业',
     DCH: '机房', HOSTING: '机房', MOB: '手机', MOBILE: '手机', CDN: 'CDN', EDU: '教育', GOV: '政府',
     ORG: '组织', BANKING: '银行', MIL: '军队', LIB: '图书馆', RSV: '保留', SES: '搜索引擎',
   }
-  const fmtType = t => {
+  const shortType = t => {
     if (!t) return ''
-    const clean = String(t).trim()
-    const zh = typeMap[clean.split('/')[0].trim().toUpperCase()] || clean
-    return zh.toLowerCase() === clean.toLowerCase() ? zh : `${zh}(${clean})`
+    const key = String(t).trim().split('/')[0].trim().toUpperCase()
+    return typeMap[key] || String(t).trim()
   }
   const ipApiType = ipApiCom?.status === 'success'
-    ? (ipApiCom.hosting ? '机房(hosting)' : ipApiCom.mobile ? '手机(mobile)' : ipApiCom.proxy ? '代理(proxy)' : '家宽(isp)')
+    ? (ipApiCom.hosting ? '机房' : ipApiCom.mobile ? '手机' : ipApiCom.proxy ? '代理' : '家宽')
     : ''
-  const types = [
-    ['IPinfo', ipinfo?.asn?.type],
-    ['IP2Location', ip2?.usage_type],
+  const attrs = [
+    ['IPinfo', shortType(ipinfo?.asn?.type)],
+    ['IP2Location', shortType(ip2?.usage_type)],
     ['ip-api', ipApiType],
   ]
     .filter(([, t]) => t)
-    .sort((a, b) => a[0].length - b[0].length)
-    .map(([n, t]) => n === 'ip-api' ? `${n} ${t}` : `${n} ${fmtType(t)}`)
+    .map(([n, t]) => `${n} ${t}`)
+  if (attrs.length) {
+    lines.push(`属性: ${attrs.join(' / ')}`)
+  }
 
-  // IPPure 风险阈值与脚本 2 对齐：0-25 低风险、26-50 中风险、51-75 高风险、76-100 极高风险
+  // 3. 加权综合评分（IPPure 45% + IP2Location 35% + Scamalytics 20%）
+  const ippureScore = num(ippure?.fraudScore)
+  const ip2Score = num(ip2?.fraud_score)
+  const scamScore = num(scam?.scamalytics?.scamalytics_score ?? scam?.scamalytics_score)
+
+  const weightedEntries = [
+    [ippureScore, 0.45],
+    [ip2Score, 0.35],
+    [scamScore, 0.20],
+  ].filter(([s]) => s !== null)
+
+  if (weightedEntries.length) {
+    const totalW = weightedEntries.reduce((acc, [, w]) => acc + w, 0)
+    const composite = Math.round(weightedEntries.reduce((acc, [s, w]) => acc + s * w, 0) / totalW)
+    lines.push(`综合: ${composite} 分 · ${getCompositeRiskLabel(composite)}`)
+  }
+
+  // 4. 各平台评分明细（无重复）
   const risks = [
-    ['IPPure', ippure ? risk('IPPure', num(ippure.fraudScore), [[76, '极高风险'], [51, '高风险'], [26, '中风险'], [0, '低风险']]) : ''],
-    ['IP2Location', risk('IP2Location', num(ip2?.fraud_score), [[66, '高风险'], [33, '中风险'], [0, '低风险']])],
-    ['Scamalytics', risk('Scamalytics', num(scam?.scamalytics?.scamalytics_score ?? scam?.scamalytics_score), [[90, '极高风险'], [60, '高风险'], [20, '中风险'], [0, '低风险']])],
-  ]
-    .filter(([, line]) => line)
-    .sort((a, b) => a[0].length - b[0].length)
-    .map(([, line]) => line)
+    riskLine('IPPure', ippureScore, [[76, '极高风险'], [51, '高风险'], [26, '中风险'], [0, '低风险']]),
+    riskLine('IP2Location', ip2Score, [[66, '高风险'], [33, '中风险'], [0, '低风险']]),
+    riskLine('Scamalytics', scamScore, [[90, '极高风险'], [60, '高风险'], [20, '中风险'], [0, '低风险']]),
+  ].filter(Boolean)
 
-  let out = formatIPPureSection(ippure, ip)
-  if (types.length) out += `\n\n▌IP 属性\n${types.join('\n')}`
-  if (risks.length) out += `\n\n▌风险评分\n${risks.join('\n')}`
-  return out
+  if (risks.length) {
+    lines.push(...risks)
+  }
+
+  return lines.length ? `\n\n▌纯净度综合\n${lines.join('\n')}` : ''
 }
 
 function hedge(primary, backups, valid) {
